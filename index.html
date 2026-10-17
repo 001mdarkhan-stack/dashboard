@@ -233,6 +233,16 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 .sqnote{margin-top:16px;font-size:12px;color:var(--muted);line-height:1.6;background:var(--bg2);
   border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px}
 .sq-ldg{display:flex;align-items:center;justify-content:center;height:280px;color:var(--muted);font-size:12px;letter-spacing:2px}
+
+.sqcreo{display:flex;align-items:center;gap:10px;cursor:pointer}
+.sqcreo:hover span{color:var(--accent)}
+.sqthumb{width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0;background:var(--bg3);display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+#creo-modal{position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px}
+.cm-box{position:relative;background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:16px;max-width:min(520px,100%);max-height:92vh;overflow:auto}
+.cm-box img,.cm-box video{display:block;width:100%;max-height:75vh;object-fit:contain;border-radius:10px;background:#000}
+.cm-x{position:absolute;top:8px;right:8px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);width:30px;height:30px;cursor:pointer}
+.cm-title{font-size:13px;color:var(--muted);margin:0 36px 10px 0}
+.cm-link{display:inline-block;margin-top:10px;color:var(--accent);font-size:12px}
 </style>
 </head>
 <body>
@@ -305,6 +315,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   </div>
   <div id="dash"></div>
   <div id="sq" style="display:none"></div>
+  <div id="creo-modal" onclick="if(event.target===this)closeCreo()"><div class="cm-box"><button class="cm-x" onclick="closeCreo()">✕</button><div class="cm-body"></div></div></div>
 </div>
 
 <script>
@@ -552,14 +563,18 @@ function renderSq(d) {
     return `<div class="card"><div class="ct">${s.label}</div>${rows}</div>`;
   }).join("");
 
-  // таблица крео
+  // таблица крео (v2: превью по ad_id, оплаты по креативам)
   let cols, body;
+  const rm = n => (n==null) ? "—" : (n>0?"+":"")+n+"%";
   if (isForm) {
-    cols = ["Крео","Расход","Лиды","CPL","Продажи","Выручка","CAC","ROAS"];
+    cols = ["Крео","Расход","Лиды","CPL","Оплат","Выручка","CAC","ROMI"];
     body = (d.creatives||[]).map(c=>`<tr>
-      <td class="sqname">${c.ad_name}</td><td>${ft(c.spend)}</td><td>${f(c.leads)}</td><td>${ft(c.cpl)}</td>
+      <td class="sqname"><div class="sqcreo" ${c.top_ad_id?`onclick="openCreo('${c.top_ad_id}')"`:""}>
+        ${c.thumb?`<img class="sqthumb" src="${c.thumb}" loading="lazy" alt="">`:`<span class="sqthumb sqnoimg">${c.top_ad_id?"▶":"—"}</span>`}
+        <span>${c.ad_name}${c.ad_ids&&c.ad_ids.length>1?` <small class="neu">×${c.ad_ids.length}</small>`:""}</span></div></td>
+      <td>${ft(c.spend)}</td><td>${f(c.leads)}</td><td>${ft(c.cpl)}</td>
       <td>${f(c.sales)}</td><td>${ft(c.revenue)}</td><td>${ft(c.cac)}</td>
-      <td class="${c.roas!=null?(c.roas>=1?'up':'dn'):''}">${rs(c.roas)}</td></tr>`).join("");
+      <td class="${c.romi!=null?(c.romi>=0?'up':'dn'):''}">${rm(c.romi)}</td></tr>`).join("");
   } else {
     cols = ["Крео","Источник","Расход","Показы","Клики","Переписки","Цена/переп."];
     body = (d.creatives||[]).map(c=>`<tr>
@@ -580,9 +595,46 @@ function renderSq(d) {
         <thead><tr>${cols.map(c=>`<th>${c}</th>`).join("")}</tr></thead>
         <tbody>${body}</tbody></table></div>
     </div>
+    ${sqControl(d.control, ft)}
     ${d.note ? `<div class="sqnote a3">${d.note}</div>` : ""}
   `;
 }
+
+// блок контроля оплат: креативы + «без креатива» = «По факту отдела»
+function sqControl(k, ft) {
+  if (!k) return "";
+  const ok = k.diff===0;
+  const li = arr => (arr||[]).map(x=>`<tr><td>${x.mgr}, стр. ${x.row}</td><td>${x.country||"—"}</td><td>${x.channel||"—"}</td><td>${ft(x.amount)}</td><td class="neu">${x.reason||(x.attributed?"креатив найден по телефону":"креатив не найден")}</td></tr>`).join("");
+  return `${S("Контроль оплат", ok?"сходится":"расхождение")}
+    <div class="card a3">
+      <div class="sqkv"><span>По факту отдела (таблица оплат)</span><b>${ft(k.fact_department)}</b></div>
+      <div class="sqkv"><span>Оплаты по креативам</span><b>${ft(k.attributed_sum)} · ${k.attributed_count} шт.</b></div>
+      <div class="sqkv"><span>Без креатива</span><b>${ft(k.no_creo_sum)} · ${k.no_creo_count} шт.</b></div>
+      <div class="sqkv"><span>Сверка (факт − креативы − без креатива)</span><b class="${ok?'up':'dn'}">${ft(k.diff)}</b></div>
+      ${k.error?`<div class="sqkv"><span style="color:var(--red)">${k.error}</span></div>`:""}
+      ${(k.no_link||[]).length?`<div class="ct" style="margin-top:14px">Оплаты без ссылки на amo (${k.no_link.length})</div><div class="sqtwrap"><table class="sqt"><tbody>${li(k.no_link)}</tbody></table></div>`:""}
+      ${(k.no_creo||[]).length?`<div class="ct" style="margin-top:14px">Оплаты без креатива (${k.no_creo.length})</div><div class="sqtwrap"><table class="sqt"><tbody>${li(k.no_creo)}</tbody></table></div>`:""}
+    </div>`;
+}
+
+// по клику на крео: картинка или видео во всплывающем окне
+async function openCreo(adId) {
+  const md = document.getElementById("creo-modal");
+  md.style.display = "flex";
+  md.querySelector(".cm-body").innerHTML = `<div class="sq-ldg">Загрузка креатива…</div>`;
+  try {
+    const url = `${SQ_API_GLOBAL}?view=skvoznaya&key=${encodeURIComponent(G.pwd)}&ad_id=${adId}`;
+    const c = await (await fetch(url)).json();
+    if (c.error) throw new Error(c.error);
+    const media = c.video ? `<video src="${c.video}" poster="${c.image||""}" controls autoplay playsinline></video>`
+                : (c.image ? `<img src="${c.image}" alt="">` : `<div class="sq-ldg">Нет превью</div>`);
+    md.querySelector(".cm-body").innerHTML = `<div class="cm-title">${c.name||""}</div>${media}
+      ${c.permalink?`<a class="cm-link" href="${c.permalink}" target="_blank" rel="noopener">Открыть пост ↗</a>`:""}`;
+  } catch(e) {
+    md.querySelector(".cm-body").innerHTML = `<div class="sq-ldg" style="color:var(--red)">Не удалось загрузить: ${e.message}</div>`;
+  }
+}
+function closeCreo(){ const md=document.getElementById("creo-modal"); md.style.display="none"; md.querySelector(".cm-body").innerHTML=""; }
 
 // ══════════════════════════════════════════════════════════════
 //  ЗАГРУЗКА ДАННЫХ

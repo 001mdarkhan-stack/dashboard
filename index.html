@@ -253,6 +253,18 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 .mp-empty{padding:26px 18px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
 .mp-empty b{color:var(--text);font-weight:500}
 .mp-off{color:var(--dim)}
+.mp-hero{padding:24px}
+.mp-big{font-family:'Archivo Black',sans-serif;font-size:46px;letter-spacing:-1.5px;line-height:1.05;color:var(--text)}
+.mp-big span{font-family:'DM Sans',sans-serif;font-size:17px;font-weight:500;letter-spacing:0;color:var(--muted);white-space:nowrap}
+.mp-bar{position:relative;height:12px;border-radius:6px;background:var(--bg3);margin:18px 0 10px;overflow:hidden}
+.mp-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--accent)}
+.mp-bar u{position:absolute;top:0;bottom:0;width:2px;background:var(--text);opacity:.75}
+.mp-barlbl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.mp-barlbl b{color:var(--text);font-weight:600}
+.mp-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:baseline}
+.mp-tag{display:inline-block;font-family:'DM Sans',sans-serif;font-size:11px;padding:3px 10px;border-radius:12px;border:1px solid var(--border2);color:var(--muted);white-space:nowrap}
+.mp-tt{font-size:10px;text-transform:uppercase;letter-spacing:2px;color:var(--muted);padding:16px 14px 12px}
+@media(max-width:760px){.mp-big{font-size:32px;letter-spacing:-1px}.mp-big span{display:block;margin-top:6px;font-size:14px}.mp-hero{padding:18px}.mp-t{font-size:12px}.mp-t td,.mp-t th{padding:10px 8px}.mp-t td:first-child{min-width:104px}.mp-t td small{display:none}}
 .mp-g8{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .mp-g8>*,.mp-2>*{min-width:0}
 @media(max-width:760px){.mp-g8{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-2{grid-template-columns:minmax(0,1fr)!important}.mp-kv{flex-wrap:wrap}.mp-kv b{white-space:normal}}
@@ -1036,7 +1048,7 @@ function renderMp() {
   const warns = (d.notes||[]).filter(n=>n.level==="warn").map(n=>`<div class="mp-warn">⚠️ ${mpEsc(n.text)}</div>`).join("");
   const infos = (d.notes||[]).filter(n=>n.level!=="warn").map(n=>`<div class="mp-info">${mpEsc(n.text)}</div>`).join("");
 
-  const kp = K("Расход", ft(t.spend), `<span class="neu">$ ${f(t.spend_usd)} · курс ${f(d.rate)}</span>`, "#a855f7", "sm")
+  const kp = K("Расход Meta", ft(t.spend), `<span class="neu">$ ${f(t.spend_usd)} · курс ${f(d.rate)}</span>`, "#a855f7", "sm")
     + K("Показы", f(t.impr), "", ac, "sm")
     + K("Охват", f(t.reach), reachSub, "#2dd4bf", "sm")
     + K("CPM", ft(t.cpm), `<span class="neu">за 1 000 показов</span>`, "#eab308", "sm")
@@ -1054,51 +1066,79 @@ function renderMp() {
   const mToDate = share==null ? null : Math.round(mPlan*share);
   const left = d.flight ? d.flight.total - d.flight.passed : 0;
   const planCard = `<div class="card">
-      <div class="ct">Meta: темп расходования</div>
-      ${P("Факт к плану флайта, ₸", Math.round(mFact), mPlan, "#a855f7")}
-      ${mToDate!=null ? P("Факт к плану на сегодня, ₸", Math.round(mFact), mToDate, ac) : ""}
-      <div class="mp-kv"><span>Прогноз к концу флайта при текущем темпе</span><b>${d.flight&&d.flight.passed ? ft(mFact/d.flight.passed*d.flight.total) : "—"}</b></div>
-      <div class="mp-kv"><span>Нужно тратить в день, чтобы выполнить план</span><b>${left>0 ? ft((mPlan-mFact)/left) : "—"}</b></div>
+      <div class="ct">Meta: темп расхода</div>
+      ${P("Факт к плану Meta, ₸", Math.round(mFact), mPlan, "#a855f7")}
+      ${mToDate!=null ? P("Факт к плану Meta на сегодня, ₸", Math.round(mFact), mToDate, ac) : ""}
+      <div class="mp-kv"><span>Прогноз Meta к концу при таком темпе</span><b>${d.flight&&d.flight.passed ? ft(mFact/d.flight.passed*d.flight.total) : "—"}</b></div>
+      <div class="mp-kv"><span>Нужно в день по Meta</span><b>${left>0 ? ft((mPlan-mFact)/left) : "—"}</b></div>
     </div>`;
-  // все источники: факт против медиаплана
-  const SRC = [["Meta (Instagram, Facebook)", r=>r.cab==="Meta"], ["YouTube", r=>/youtube/i.test(r.channel)],
-    ["Google КМС", r=>/КМС/.test(r.channel)], ["Яндекс РСЯ", r=>/яндекс/i.test(r.cab+r.channel)], ["TikTok", r=>/tiktok/i.test(r.cab+r.channel)]];
-  const srcRows = SRC.map(([name,fn]) => {
-    const rr = rows.filter(fn), on = rr.filter(r=>r.connected);
+  // ── ВСЕ ПЛОЩАДКИ: общий расход, дни, таблицы ──
+  const GC = { "Meta":"#a855f7", "Google":"#3b82f6", "Яндекс":"#eab308", "TikTok":"#2dd4bf" };
+  const grp = ch => /meta/i.test(ch) ? "Meta" : /youtube|кмс|google/i.test(ch) ? "Google" : /яндекс/i.test(ch) ? "Яндекс" : /tiktok/i.test(ch) ? "TikTok" : "Другое";
+  const dayN = (x,y) => Math.round((Date.parse(y)-Date.parse(x))/86400000)+1;
+  const addD = (x,n) => new Date(Date.parse(x)+n*86400000).toISOString().slice(0,10);
+  const cd = (d.chan_daily||[]).filter(byB);
+  const lastData = (d.chan_daily||[]).reduce((m,x)=>x.d>m?x.d:m, "");
+  const fl = d.flight;
+  const dataDays = (fl && lastData) ? Math.min(fl.total, Math.max(0, dayN(fl.start,lastData))) : (fl ? fl.passed : 0);
+  const remDays = fl ? fl.total - dataDays : 0;
+  const shareD = (fl && fl.total) ? dataDays/fl.total : null;
+  const SRC = [["Meta","Meta", r=>r.cab==="Meta"], ["Google YouTube","Google", r=>/youtube/i.test(r.channel)],
+    ["Google КМС","Google", r=>/КМС/.test(r.channel)], ["Яндекс РСЯ","Яндекс", r=>/яндекс/i.test(r.cab+r.channel)], ["TikTok","TikTok", r=>/tiktok/i.test(r.cab+r.channel)]];
+  const mk = (name, g, rr) => {
+    const on = rr.filter(r=>r.connected);
     const plan = sum(rr,"plan"), fact = sum(on,"fact");
-    const toDate = share==null ? null : plan*share;
-    return { name, plan, fact, on: on.length>0, notes: rr.filter(r=>!r.connected && r.note).map(r=>r.note),
-      pct: plan ? Math.round(fact*100/plan) : null, pace: (toDate && on.length) ? Math.round(fact*100/toDate) : null,
-      left: plan-fact, perDay: left>0 ? (plan-fact)/left : null };
-  });
-  const allPlan = sum(srcRows,"plan"), allFact = sum(srcRows,"fact");
-  const allToDate = share==null ? null : Math.round(allPlan*share);
-  const srcBody = srcRows.map(x => `<tr>
-      <td class="sqname">${mpEsc(x.name)}${x.notes.length?`<br><small class="neu">${mpEsc([...new Set(x.notes)].join("; "))}</small>`:""}</td>
-      <td>${ft(x.plan)}</td><td>${x.on ? ft(x.fact) : `<span class="neu">нет данных</span>`}</td>
-      <td class="${col(x.pct)}">${x.on ? pc(x.pct) : "—"}</td><td class="${col(x.pace)}">${x.on ? pc(x.pace) : "—"}</td>
-      <td>${ft(x.left)}</td><td class="neu">${x.perDay==null ? "—" : ft(x.perDay)}</td></tr>`).join("")
-    + `<tr><td class="sqname"><b>Итого</b></td><td><b>${ft(allPlan)}</b></td><td><b>${ft(allFact)}</b></td>
-      <td class="${col(allPlan?Math.round(allFact*100/allPlan):null)}"><b>${allPlan?pc(Math.round(allFact*100/allPlan)):"—"}</b></td>
-      <td class="${col(allToDate?Math.round(allFact*100/allToDate):null)}"><b>${allToDate?pc(Math.round(allFact*100/allToDate)):"—"}</b></td>
-      <td><b>${ft(allPlan-allFact)}</b></td><td class="neu">${left>0 ? ft((allPlan-allFact)/left) : "—"}</td></tr>`;
-  const srcCard = `<div class="card">
-      <div class="ct">Весь медиаплан: все источники</div>
-      ${P("Факт к плану флайта, ₸", Math.round(allFact), allPlan, "#a855f7")}
-      ${allToDate!=null ? P("Факт к плану на сегодня, ₸", Math.round(allFact), allToDate, ac) : ""}
-      <div class="mp-kv"><span>Осталось потратить</span><b>${ft(allPlan-allFact)}</b></div>
-      <div class="mp-kv"><span>Нужно в день до конца флайта</span><b>${left>0 ? ft((allPlan-allFact)/left) : "—"}</b></div>
+    return { name, g, plan, fact, on: on.length>0,
+      notes: rr.filter(r=>!r.connected).map(r=>r.note || (r.channel+" "+r.brand+": не запущено")),
+      pct: plan ? Math.round(fact*100/plan) : null,
+      pace: (shareD && plan) ? Math.round(fact*100/(plan*shareD)) : null,
+      left: plan-fact, perDay: remDays>0 ? (plan-fact)/remDays : null };
+  };
+  const srcRows = SRC.map(([name,g,fn]) => mk(name, g, rows.filter(fn)));
+  const brRows = brandsList.map(n => mk(n, "", p.rows.filter(r=>r.brand===n)));
+  const allPlan = sum(rows,"plan"), allFact = sum(rows.filter(r=>r.connected),"fact");
+  const allPct = allPlan ? Math.round(allFact*100/allPlan) : 0;
+  const timePct = shareD==null ? null : Math.round(shareD*100);
+  const needDay = remDays>0 ? (allPlan-allFact)/remDays : null;
+  // темп последних 7 дней с данными
+  let avg7 = null, forecast = null;
+  if (lastData && cd.length) {
+    const from7 = addD(lastData,-6);
+    avg7 = cd.filter(x=>x.d>=from7).reduce((a,x)=>a+x.spend,0)/7;
+    forecast = allFact + avg7*remDays;
+  }
+  const tRow = (x, bold) => { const w = v => bold ? `<b>${v}</b>` : v; return `<tr>
+      <td class="sqname">${x.g?`<i class="mp-dot" style="background:${GC[x.g]}"></i>`:""}${w(mpEsc(x.name))}${x.on && x.notes.length?`<br><small class="neu">${mpEsc([...new Set(x.notes)].join("; "))}</small>`:""}</td>
+      <td>${x.on ? w(ft(x.fact)) : `<span class="mp-tag">не запущено</span>`}</td><td class="neu">${w(ft(x.plan))}</td>
+      <td class="${x.on?col(x.pace):""}">${x.on ? w(pc(x.pct)) : "0%"}</td>
+      <td>${w(ft(x.left))}</td><td>${x.perDay==null ? "—" : w(ft(x.perDay))}</td></tr>`; };
+  const totRow = { name:"Всего", g:"", plan:allPlan, fact:allFact, on:true, notes:[], pct:allPct,
+    pace:(shareD && allPlan) ? Math.round(allFact*100/(allPlan*shareD)) : null, left:allPlan-allFact, perDay:needDay };
+  const tHead = first => `<thead><tr>${[first,"Потрачено","План","% плана","Осталось","Нужно в день"].map(c=>`<th>${c}</th>`).join("")}</tr></thead>`;
+  const srcBody = srcRows.map(x=>tRow(x)).join("") + tRow(totRow, true);
+  const brBody = brRows.map(x=>tRow(x)).join("");
+  const hero = `<div class="card mp-hero a1 mb">
+      <div class="ct">Потрачено по всем площадкам${b ? " · "+mpEsc(b) : ""}</div>
+      <div class="mp-big">${ft(allFact)} <span>из ${ft(allPlan)}</span></div>
+      <div class="mp-bar"><i style="width:${Math.min(allPct,100)}%"></i>${timePct!=null?`<u style="left:${Math.min(timePct,100)}%"></u>`:""}</div>
+      <div class="mp-barlbl"><span><b>${allPct}%</b> бюджета потрачено</span>${timePct!=null?`<span>прошло <b>${timePct}%</b> срока</span>`:""}</div>
+    </div>
+    <div class="mp-g8 a1">
+      ${K("Осталось", ft(allPlan-allFact), `<span class="neu">до ${fl ? dm(fl.end) : "конца"}</span>`, "#eab308", "sm")}
+      ${K("День флайта", fl ? `${fl.passed} из ${fl.total}` : "—", `<span class="neu">${fl ? dm(fl.start)+" по "+dm(fl.end) : ""}${lastData ? " · данные по "+dm(lastData) : ""}</span>`, ac, "sm")}
+      ${K("Нужно в день", needDay==null ? "—" : ft(needDay), `<span class="neu">чтобы потратить весь план</span>`, "#22c55e", "sm")}
+      ${K("Прогноз к концу", forecast==null ? "—" : ft(forecast), avg7==null ? "" : `<span class="neu">сейчас ${ft(avg7)} в день (7 дней)</span>`, "#a855f7", "sm")}
     </div>`;
   const pf = (a,c) => `${f(a)} <span class="neu">/ ${f(c)}</span>`;
   const planBody = rows.map(r => r.connected ? `<tr>
       <td class="sqname">${mpEsc(r.channel)}</td><td class="neu">${mpEsc(r.brand)}</td>
       <td>${ft(r.plan)}</td><td>${ft(r.fact)}</td>
-      <td class="${col(r.pct)}">${pc(r.pct)}</td><td class="${col(r.pace)}">${pc(r.pace)}</td>
+      <td>${pc(r.pct)}</td><td class="${col(r.pace)}">${pc(r.pace)}</td>
       <td>${pf(r.fact_impr,r.plan_impr)}</td>
       <td>${r.reach_approx?"≤ ":""}${pf(r.fact_reach,r.plan_reach)}</td>
       <td>${pf(r.fact_cpm,r.plan_cpm)}</td></tr>`
-    : `<tr class="mp-off"><td class="sqname mp-off">${mpEsc(r.channel)}</td><td>${mpEsc(r.brand)}</td>
-      <td>${ft(r.plan)}</td><td colspan="6" style="text-align:left">${mpEsc(r.note || "данные не подключены")}</td></tr>`).join("");
+    : `<tr class="mp-off"><td class="sqname mp-off">${mpEsc(r.channel)}${r.note && !/не запущен/i.test(r.note) ? `<br><small>${mpEsc(r.note)}</small>` : ""}</td><td>${mpEsc(r.brand)}</td>
+      <td>${ft(r.plan)}</td><td><span class="mp-tag">не запущено</span></td><td>0%</td><td colspan="4"></td></tr>`).join("");
 
   // бренд → площадка → город
   const geoBody = d.geo.filter(byB).map(g=>`<tr>
@@ -1140,30 +1180,32 @@ function renderMp() {
   document.getElementById("dash").innerHTML = `
     ${warns}
     ${chips}
-    ${S("Реклама Meta", b || "Juicy и Айналайын")}
-    <div class="mp-g8 a1">${kp}</div>
-    ${S("Медиаплан", "все источники · факт против плана")}
-    <div class="g2 mp-2 a2">${srcCard}${planCard}</div>
-    <div class="card a2 mb" style="padding:0;overflow:hidden"><div class="sqtwrap"><table class="sqt">
-      <thead><tr>${["Источник","План","Факт","% плана","Темп","Осталось","Нужно в день"].map(c=>`<th>${c}</th>`).join("")}</tr></thead>
-      <tbody>${srcBody}</tbody></table></div></div>
-    <div class="card a2 mb"><div class="ct">Meta: расход по дням, ₸</div><div class="ch tall"><canvas id="mpSpend"></canvas></div></div>
-    <div class="card a2 mb" style="padding:0;overflow:hidden"><div class="sqtwrap"><table class="sqt">
-      <thead><tr>${["Строка медиаплана","Бренд","План","Факт","% плана","Темп","Показы факт / план","Охват факт / план","CPM факт / план"].map(c=>`<th>${c}</th>`).join("")}</tr></thead>
+    ${S("Все площадки", b || "Juicy и Айналайын")}
+    ${hero}
+    ${cd.length ? `<div class="card a2 mb"><div class="ct">Расход по дням, все площадки, ₸</div><div class="ch tall"><canvas id="mpAll"></canvas></div></div>` : ""}
+    <div class="card a2 mb" style="padding:0;overflow:hidden"><div class="mp-tt">По площадкам</div><div class="sqtwrap"><table class="sqt mp-t">
+      ${tHead("Площадка")}<tbody>${srcBody}</tbody></table></div></div>
+    <div class="card a2 mb" style="padding:0;overflow:hidden"><div class="mp-tt">По брендам</div><div class="sqtwrap"><table class="sqt mp-t">
+      ${tHead("Бренд")}<tbody>${brBody}</tbody></table></div></div>
+    <div class="card a2 mb" style="padding:0;overflow:hidden"><div class="mp-tt">Строки медиаплана</div><div class="sqtwrap"><table class="sqt">
+      <thead><tr>${["Строка медиаплана","Бренд","План","Потрачено","% плана","Темп","Показы факт / план","Охват факт / план","CPM факт / план"].map(c=>`<th>${c}</th>`).join("")}</tr></thead>
       <tbody>${planBody}</tbody></table></div></div>
-    ${S("Бренд → площадка → город", "")}
+    ${S("Meta: подробно", "только Instagram и Facebook")}
+    <div class="mp-g8 a3">${kp}</div>
+    <div class="g2 mp-2 a3">${planCard}<div class="card"><div class="ct">Meta: расход по дням, ₸</div><div class="ch tall"><canvas id="mpSpend"></canvas></div></div></div>
+    ${S("Meta: бренд → площадка → город", "")}
     <div class="card a3 mb" style="padding:0;overflow:hidden"><div class="sqtwrap"><table class="sqt">
       <thead><tr>${["Бренд","Площадка","Город","Расход","Показы","CPM","Переходы","CTR","Цена перехода"].map(c=>`<th>${c}</th>`).join("")}</tr></thead>
       <tbody>${geoBody || `<tr><td colspan="9" style="text-align:center;color:var(--dim);padding:28px">Нет данных</td></tr>`}</tbody></table></div></div>
-    ${S("Ролики", "")}
+    ${S("Meta: ролики", "")}
     <div class="card a3 mb" style="padding:0;overflow:hidden"><div class="sqtwrap"><table class="sqt">
       <thead><tr>${["Ролик и продукт","Бренд","Площадка","Расход","Показы","CPM","Переходы","CTR","Цена перехода","Досмотры"].map(c=>`<th>${c}</th>`).join("")}</tr></thead>
       <tbody>${crBody || `<tr><td colspan="10" style="text-align:center;color:var(--dim);padding:28px">Нет данных</td></tr>`}</tbody></table></div></div>
     ${S("Продажи на маркетплейсах", d.sales&&d.sales.has ? "Kaspi и Arbuz" : "ждём выгрузки")}
     ${salesHtml}
-    <div class="card a3 mb"><div class="ct">Переходы по дням${d.sales&&d.sales.has?" и продажи, шт":""}</div><div class="ch tall"><canvas id="mpClicks"></canvas></div></div>
+    <div class="card a3 mb"><div class="ct">Meta: переходы по дням${d.sales&&d.sales.has?" и продажи, шт":""}</div><div class="ch tall"><canvas id="mpClicks"></canvas></div></div>
     ${infos}
-    <div class="mp-info">Темп = факт к плану на сегодняшний день флайта (${d.flight ? dm(d.flight.start)+" – "+dm(d.flight.end) : "—"}). Расход по курсу ${f(d.rate)} ₸ за $1. Источники: Meta, Google Ads (YouTube и КМС), Яндекс Директ, TikTok; данные ${mpEsc(d.synced || d.updated)}.</div>
+    <div class="mp-info">Цвет в колонке «% плана»: зелёный идёт по плану, красный отстаёт от срока. Белая черта на полосе: сколько срока прошло. Флайт ${d.flight ? dm(d.flight.start)+" по "+dm(d.flight.end) : ""}. Расход по курсу ${f(d.rate)} ₸ за $1. Источники: Meta, Google Ads (YouTube и КМС), Яндекс Директ, TikTok; данные ${mpEsc(d.synced || d.updated)}.</div>
     <div class="mp-info">Охват считается точно по кабинету и по одной кампании; по нескольким кампаниям это сумма с пересечением аудиторий. Kaspi и Arbuz не передают нам, кто купил после клика, поэтому продажи сравниваем по дням и городам: с рекламой и без.</div>
   `;
 
@@ -1174,6 +1216,24 @@ function renderMp() {
   const yA = {ticks:{color:tc,font:{size:10}},grid:{color:gc},beginAtZero:true};
   const labels = d.daily.map(x=>dm(x.d));
   const planDay = (!b && d.flight && d.plan.meta_plan) ? Math.round(d.plan.meta_plan/d.flight.total) : null;
+  const e0 = document.getElementById("mpAll");
+  if (e0 && fl && lastData) {
+    const days = []; for (let i=0, n=dayN(fl.start,lastData); i<n; i++) days.push(addD(fl.start,i));
+    const first = cd.reduce((m,x)=>x.d<m?x.d:m, fl.start); if (first < fl.start) days.unshift(...Array.from({length:dayN(first,fl.start)-1},(_,i)=>addD(first,i)));
+    const idx = {}; days.forEach((x,i)=>idx[x]=i);
+    const series = {}; Object.keys(GC).forEach(g=>series[g]=days.map(()=>0));
+    cd.forEach(x=>{ const g=grp(x.channel); if (series[g] && idx[x.d]!=null) series[g][idx[x.d]] += x.spend; });
+    const planAll = Math.round(allPlan/fl.total);
+    G.mpChartSum = Math.round(Object.values(series).reduce((a,arr)=>a+arr.reduce((p,v)=>p+v,0),0));
+    G.mpCharts.push(new Chart(e0, { data:{labels:days.map(dm), datasets:[
+        ...Object.keys(GC).filter(g=>series[g].some(v=>v>0)).map(g=>({type:"bar", label:g, data:series[g].map(v=>Math.round(v)), backgroundColor:GC[g], stack:"s", order:2})),
+        {type:"line", label:"План в день", data:days.map(()=>planAll), borderColor:"rgba(255,255,255,0.75)", borderDash:[5,4], borderWidth:1.5, pointRadius:0, order:1}]},
+      options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
+        plugins:{legend:{display:true,labels:{color:"rgba(255,255,255,0.6)",boxWidth:10,font:{size:11}}},
+          tooltip:{callbacks:{label:c=>c.dataset.label+": "+Number(c.parsed.y).toLocaleString("ru-RU")+" ₸",
+            footer:items=>"Всего: "+items.filter(i=>i.dataset.type==="bar").reduce((a,i)=>a+i.parsed.y,0).toLocaleString("ru-RU")+" ₸"}}},
+        scales:{x:{...xA,stacked:true},y:{...yA,stacked:true,ticks:{color:tc,font:{size:10},callback:v=>(v/1000).toFixed(0)+"к"}}}} }));
+  }
   const e1 = document.getElementById("mpSpend");
   if (e1) G.mpCharts.push(new Chart(e1, { data:{labels, datasets:[
       {type:"bar", label:"Расход", data:d.daily.map(x=>x.spend), backgroundColor:"#a855f770", borderRadius:4},

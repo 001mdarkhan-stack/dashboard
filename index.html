@@ -402,9 +402,20 @@ let G = {
 // ══════════════════════════════════════════════════════════════
 //  AUTH
 // ══════════════════════════════════════════════════════════════
+// AIRCOMFORT: пароль хранится только в Dashbord, в коде страницы его нет
+const AIR_CLIENT = { name:"AIRCOMFORT", hl:"", sub:"Кондиционеры и вентиляция", accent:"#22b8cf", funnel:"wa" };
+async function airLogin(pwd) {
+  const err = document.getElementById("aerr"); if (airLogin.busy) return; airLogin.busy = true; err.textContent = "Проверяем пароль…";
+  try {
+    const m = await (await fetch(`${API_URL}?pwd=${encodeURIComponent(pwd)}&meta=1&t=${Date.now()}`)).json();
+    if (m && !m.error && m.months && (!m.label || m.label === "AIRCOMFORT")) CLIENTS[pwd] = AIR_CLIENT;
+  } catch(e) { err.textContent = "Нет связи, попробуйте ещё раз"; return; } finally { airLogin.busy = false; }
+  err.textContent = ""; login.asked = true; try { login(); } finally { login.asked = false; }
+}
 function login() {
   const pwd = document.getElementById("pwd").value.trim();
   const cfg = CLIENTS[pwd];
+  if (!cfg && pwd && !login.asked) { airLogin(pwd); return; }
   if (!cfg) {
     document.getElementById("aerr").textContent = "Неверный пароль";
     document.getElementById("pwd").value = "";
@@ -741,6 +752,7 @@ async function savePlans() {
 function render(d) {
   document.getElementById("upd").textContent = "↻ " + d.updated;
   const ac = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  if ((CLIENTS[G.pwd] || {}).funnel === "wa") { renderAir(d, ac); return; }
   if (d.type === "marketing_sales") renderMS(d, ac);
   else                               renderBasic(d, ac);
 }
@@ -933,6 +945,70 @@ function renderMS(d, ac) {
     : '<span style="color:var(--dim);font-size:12px">Аномалий не обнаружено</span>';
 
   drawCharts(d, ac);
+}
+
+// ── AIRCOMFORT (22.12): переписки в WhatsApp + сделки amo, без кубов ──
+// Dashbord умеет отдавать только свои поля, поэтому итоги импорта 21.12 и время обновления едут в свободных
+// (строки таблицы заданы в AirComfort.gs): SMeetDone сделки, SMeetSet квал, SQual продажи, SDeposit сумма,
+// SRevenue когда обновлялась Meta, planSRevenue когда обновлялась amo (ГГГГММДДЧЧММ)
+const AIR_INFO = {
+  rate: 500,
+  notes: { "2026-12": ["С 10 по 20.12 WhatsApp не был подключён к amoCRM. Часть обращений загружена 21.12."] },
+};
+function renderAir(d, ac) {
+  const E = mpEsc, p2 = n => String(n).padStart(2,"0"), ru = s => s.split("-").reverse().join(".");
+  const o = {}; new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Almaty",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).forEach(x => o[x.type]=x.value);
+  const today = `${o.year}-${o.month}-${o.day}`, keys = Object.keys(MKEY_NUM), nowKey = keys[+o.month-1], months = (G.meta && G.meta.months) || {};
+  // лист следующего месяца уже создан, но пуст: открываем текущий (один раз)
+  if (!G.airOpened) { G.airOpened = true; if (G.curMonth !== nowKey && months[nowKey]) { document.getElementById("month-select").value = nowKey; switchMonth(nowKey); return; } }
+  const ends = x => { let e = -1; (x.dates||[]).forEach((_,i) => { if (+(x.mLeads||[])[i] > 0 || +(x.mSpend||[])[i] > 0) e = i; }); return e; };
+  const yearOf = k => { const m = String(months[k]||"").match(/20\d\d/); return m ? +m[0] : (MKEY_NUM[k] > +o.month ? +o.year-1 : +o.year); };
+  const iso = (x, k, i) => `${yearOf(k)}-${p2(MKEY_NUM[k])}-${p2(+(String((x.dates||[])[i]).match(/\d{1,2}/)||[i+1])[0])}`;
+  const end = ends(d), last = end < 0 ? null : iso(d, G.curMonth, end), age = last ? Math.round((Date.parse(today)-Date.parse(last))/864e5) : null, cur = G.curMonth === nowKey, ym = `${yearOf(G.curMonth)}-${p2(MKEY_NUM[G.curMonth]||1)}`;
+  const n = v => +v||0, f = v => Math.round(v).toLocaleString("ru-RU"), ft = v => f(v)+" ₸", R = AIR_INFO.rate, usd = v => `<span class="neu">$${(v/R).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`;
+  const no = t => `<span style="font-family:'DM Sans',sans-serif;font-size:16px;letter-spacing:0;color:#b9bfcc;font-weight:500">${t}</span>`, g = (c, h) => `<div class="airg air${c}">${h}</div>`, box = (t, c) => `<div class="airb" style="border-color:${c}">${t}</div>`;
+  const leads = n(d.totalMLeads), spend = n(d.totalMSpend), deals = n(d.totalSLeads), qual = n(d.totalMQual), sales = n(d.totalSSales), sum = n(d.totalSCubes), im = airImp(d), amo = im.deals > 0 || qual > 0 || sales > 0 || sum > 0 || (deals > 0 && deals !== leads), a = v => amo ? v : no("нет данных из amo"), nu = t => amo ? `<span class="neu">${t}</span>` : "", mix = (x, y, w) => im.deals ? `${x} по дням + ${y} ${w}` : "", yest = last && age <= 1;
+  document.getElementById("dash").innerHTML = `<style>.airg{display:grid;gap:12px;margin-bottom:14px;grid-template-columns:repeat(var(--c),minmax(0,1fr))}.air3{--c:3}.air4{--c:4}.air2{--c:2}.airg .kpi{min-width:0}.airb{border:1px solid;border-radius:12px;padding:14px 18px;margin-bottom:12px;font-size:14px;line-height:1.5;color:var(--text);background:var(--bg2)}.airb b{font-size:22px;margin-right:14px}.airb summary{cursor:pointer}@media(max-width:760px){.airg{--c:2;gap:10px}.airg .kpi{padding:14px 12px}.airg .kval{font-size:clamp(17px,5.2vw,24px);white-space:normal;overflow-wrap:anywhere}.air3>:last-child:nth-child(odd){grid-column:1/-1}.air2{--c:1}}</style>
+    <div id="air-upd">${airStamps(d.totalSRevenue, d.planSRevenue)}</div>
+    ${box(last ? `<b>Реклама за ${ru(last)}</b> ${!cur ? "Показан прошлый месяц" : age > 2 ? "Свежих цифр пока нет: реклама на паузе или данные ещё не внесены" : age === 1 ? "По вчерашний день включительно" : age === 0 ? "Сегодняшний день ещё идёт" : "Последняя запись 2 дня назад"}` : "<b>Данных за этот месяц нет</b> Это не нули, цифр ещё не было", !last || (cur && age > 2) ? "#f2b84b" : "var(--border2)")}
+    ${(AIR_INFO.notes[ym]||[]).map(t => box(E(t), "#f2b84b")).join("")}
+    ${S("Реклама", "Meta, переписки в WhatsApp")}
+    ${g(3, K("Переписки", f(leads), "", ac) + K("Расход", ft(spend), usd(spend), "#a855f7") + K("Цена переписки", leads ? ft(spend/leads) : no("переписок нет"), leads ? usd(spend/leads) : "", "#eab308"))}
+    ${cur ? `<div class="yest-label">Вчера</div>` + g(3, K("Переписки вчера", yest ? f(n(d.yestMLeads)) : no("нет данных"), "", ac, "sm") + K("Расход вчера", yest ? ft(n(d.yestMSpend)) : no("нет данных"), yest ? usd(n(d.yestMSpend)) : "", "#a855f7", "sm") + K("Цена вчера", yest && n(d.yestMLeads) ? ft(n(d.yestMSpend)/n(d.yestMLeads)) : no(yest ? "переписок нет" : "нет данных"), "", "#eab308", "sm")) : ""}
+    <div class="card mb"><div class="ct">Переписки по дням</div><div class="ch tall"><canvas id="lC"></canvas></div></div>
+    <div class="card mb"><div class="ct">Расход по дням, ₸</div><div class="ch"><canvas id="sC"></canvas></div></div>
+    ${S("Сделки и продажи", "amoCRM, все источники")}
+    ${g(4, K("Сделки", a(f(deals+im.deals)), nu(mix(f(deals), f(im.deals), "без даты") || "дата обращения известна"), ac, "sm")
+      + K("Квал лиды", a(f(qual+im.qual)), amo && deals+im.deals ? nu(`${Math.round((qual+im.qual)/(deals+im.deals)*100)}% от сделок${im.deals ? `, ${mix(f(qual), f(im.qual), "без даты")}` : ""}`) : "", "#2dd4bf", "sm")
+      + K("Продажи", a(f(sales+im.sales)), nu(im.deals ? `${mix(f(sales), f(im.sales), "без даты")}, все источники` : "все источники"), "#22c55e", "sm")
+      + K("Сумма продаж", a(ft(sum+im.sum)), nu("все источники"), "#22c55e", "sm"))}
+    ${g(2, K("ROMI", no("источник продаж не подтверждён"), '<span class="neu">поэтому окупаемость рекламы не считаем</span>', "#22c55e", "sm")
+      + (im.deals ? K("Загружены 21.12, дата обращения неизвестна", f(im.deals), `<span class="neu">квал ${f(im.qual)}, продаж ${f(im.sales)}${im.sum ? ` на ${ft(im.sum)}` : ""}. В итоги месяца входят, на дни не разнесены</span>`, "#f2b84b", "sm") : ""))}
+    <details class="airb" style="border-color:var(--border2)"><summary>Как считаем квал и продажи</summary>Квал: сделка хотя бы раз дошла до подбора, замера, КП, счёта, монтажа или продажи. Поставщиков не считаем. Сделки, квал и продажи стоят на дате первого сообщения клиента, а не на дате оплаты. Расход в тенге по курсу ${R} ₸ за $1.</details>
+    <div id="air-all"></div>`;
+  const cut = x => (x||[]).map((v,i) => i > end ? null : v);
+  drawCharts({ ...d, mLeads:cut(d.mLeads), mSpend:cut(d.mSpend) }, ac);
+  airAll(d, { iso, f, usd, n });
+}
+// итоги импорта: сделки, которые amo загрузила разом, без даты обращения
+function airImp(x) { const n = v => +v||0; return { deals:n(x.totalSMeetDone), qual:n(x.totalSMeetSet), sales:n(x.totalSQual), sum:n(x.totalSDeposit) }; }
+// время обновления Meta и amo по отдельности
+function airStamps(meta, amo) {
+  const show = v => { const m = String(+v||"").match(/^(20\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/); return !m ? "время неизвестно" : m[4]+m[5] === "2359" ? `данные по ${m[3]}.${m[2]}.${m[1]}` : `обновлено ${m[3]}.${m[2]}.${m[1]} в ${m[4]}:${m[5]}`; };
+  return `<div class="airb" style="border-color:var(--border2)">Реклама (Meta): ${show(meta)}<br>Сделки (amoCRM): ${show(amo)}</div>`;
+}
+async function airGet(k, pwd) { return (await fetch(`${API_URL}?pwd=${encodeURIComponent(pwd)}&month=${k}`)).json(); }
+// итог за всё время: сумма тех же месяцев, что в списке
+async function airAll(cur, u) {
+  const pwd = G.pwd, ks = Object.keys(G.meta.months), out = [];
+  try { for (const k of ks) { const x = k === G.curMonth ? cur : await airGet(k, pwd); if (x.error) return; out.push(x); } } catch(e) { return; }
+  const el = document.getElementById("air-all"); if (!el || G.pwd !== pwd || G.data !== cur) return;
+  const top = k => Math.max(...out.map(x => u.n(x[k]))), up = document.getElementById("air-upd"); if (up) up.innerHTML = airStamps(top("totalSRevenue"), top("planSRevenue"));
+  const I = out.map(airImp).reduce((a,x) => ({ deals:a.deals+x.deals, qual:a.qual+x.qual, sales:a.sales+x.sales, sum:a.sum+x.sum }), { deals:0, qual:0, sales:0, sum:0 }), tail = v => I.deals ? `<span class="neu">из них ${u.f(v)} без даты обращения</span>` : "";
+  const s = k => out.reduce((a,x) => a+u.n(x[k]), 0); let from = "", to = "";
+  out.forEach((x,j) => (x.dates||[]).forEach((_,i) => { if (u.n((x.mSpend||[])[i]) > 0) { const v = u.iso(x, ks[j], i); if (!from || v < from) from = v; if (v > to) to = v; } }));
+  if (!from) return; const ru = v => v.split("-").reverse().join("."), l = s("totalMLeads"), sp = s("totalMSpend");
+  el.innerHTML = `${S("За всё время", `реклама с ${ru(from)} по ${ru(to)}`)}<div class="airg air3">${K("Переписки", u.f(l), "", "#22b8cf", "sm")}${K("Расход", u.f(sp)+" ₸", u.usd(sp), "#a855f7", "sm")}${K("Цена переписки", l ? u.f(sp/l)+" ₸" : "нет", l ? u.usd(sp/l) : "", "#eab308", "sm")}${s("totalMQual")+I.deals > 0 ? K("Сделки", u.f(s("totalSLeads")+I.deals), tail(I.deals), "#22b8cf", "sm") + K("Квал лиды", u.f(s("totalMQual")+I.qual), tail(I.qual), "#2dd4bf", "sm") + K("Продажи", u.f(s("totalSSales")+I.sales), `<span class="neu">${u.f(s("totalSCubes")+I.sum)} ₸, все источники</span>`, "#22c55e", "sm") : ""}</div>`;
 }
 
 // ── marketing_only ─────────────────────────────────────────

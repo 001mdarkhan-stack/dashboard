@@ -955,7 +955,10 @@ const AIR_INFO = {
   rate: 500,
   notes: { "2026-12": ["С 10 по 20.12 WhatsApp не был подключён к amoCRM. Часть обращений загружена 21.12."] },
 };
-function renderAir(d, ac) {
+// Dashbord в totalSLeads и totalSQual отдаёт переписки и квал Meta, а не строки amo: сделки и продажи импорта берём из extra
+function airFix(x) { const e = x.extra || {}; return { ...x, totalSLeads: +e.deals||0, totalSQual: +e.impSales||0 }; }
+function renderAir(raw, ac) {
+  const d = airFix(raw);
   const E = mpEsc, p2 = n => String(n).padStart(2,"0"), ru = s => s.split("-").reverse().join(".");
   const o = {}; new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Almaty",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).forEach(x => o[x.type]=x.value);
   const today = `${o.year}-${o.month}-${o.day}`, keys = Object.keys(MKEY_NUM), nowKey = keys[+o.month-1], months = (G.meta && G.meta.months) || {};
@@ -988,7 +991,7 @@ function renderAir(d, ac) {
     <div id="air-all"></div>`;
   const cut = x => (x||[]).map((v,i) => i > end ? null : v);
   drawCharts({ ...d, mLeads:cut(d.mLeads), mSpend:cut(d.mSpend) }, ac);
-  airAll(d, { iso, f, usd, n });
+  airAll(raw, { iso, f, usd, n });
 }
 // квал, САС, ДРР, ROMI: одинаково для месяца и за всё время
 function airMoney(x, short) {
@@ -1016,7 +1019,7 @@ async function airGet(k, pwd) { return (await fetch(`${API_URL}?pwd=${encodeURIC
 // итог за всё время: сумма тех же месяцев, что в списке
 async function airAll(cur, u) {
   const pwd = G.pwd, ks = Object.keys(G.meta.months), out = [];
-  try { for (const k of ks) { const x = k === G.curMonth ? cur : await airGet(k, pwd); if (x.error) return; out.push(x); } } catch(e) { return; }
+  try { for (const k of ks) { const x = k === G.curMonth ? cur : await airGet(k, pwd); if (x.error) return; out.push(airFix(x)); } } catch(e) { return; }
   const el = document.getElementById("air-all"); if (!el || G.pwd !== pwd || G.data !== cur) return;
   const top = k => Math.max(...out.map(x => u.n(x[k]))), up = document.getElementById("air-upd"); if (up) up.innerHTML = airStamps(top("totalSRevenue"), top("planSRevenue"));
   const I = out.map(airImp).reduce((a,x) => ({ deals:a.deals+x.deals, qual:a.qual+x.qual, sales:a.sales+x.sales, sum:a.sum+x.sum }), { deals:0, qual:0, sales:0, sum:0 }), tail = v => I.deals ? `<span class="neu">из них ${u.f(v)} без даты обращения</span>` : "";

@@ -975,20 +975,35 @@ function renderAir(d, ac) {
     ${S("Реклама", "Meta, переписки в WhatsApp")}
     ${g(3, K("Переписки", f(leads), "", ac) + K("Расход", ft(spend), usd(spend), "#a855f7") + K("Цена переписки", leads ? ft(spend/leads) : no("переписок нет"), leads ? usd(spend/leads) : "", "#eab308"))}
     ${cur ? `<div class="yest-label">Вчера</div>` + g(3, K("Переписки вчера", yest ? f(n(d.yestMLeads)) : no("нет данных"), "", ac, "sm") + K("Расход вчера", yest ? ft(n(d.yestMSpend)) : no("нет данных"), yest ? usd(n(d.yestMSpend)) : "", "#a855f7", "sm") + K("Цена вчера", yest && n(d.yestMLeads) ? ft(n(d.yestMSpend)/n(d.yestMLeads)) : no(yest ? "переписок нет" : "нет данных"), "", "#eab308", "sm")) : ""}
-    <div class="card mb"><div class="ct">Переписки по дням</div><div class="ch tall"><canvas id="lC"></canvas></div></div>
-    <div class="card mb"><div class="ct">Расход по дням, ₸</div><div class="ch"><canvas id="sC"></canvas></div></div>
     ${S("Сделки и продажи", "amoCRM, все источники")}
     ${g(4, K("Сделки", a(f(deals+im.deals)), nu(mix(f(deals), f(im.deals), "без даты") || "дата обращения известна"), ac, "sm")
       + K("Квал лиды", a(f(qual+im.qual)), amo && deals+im.deals ? nu(`${Math.round((qual+im.qual)/(deals+im.deals)*100)}% от сделок${im.deals ? `, ${mix(f(qual), f(im.qual), "без даты")}` : ""}`) : "", "#2dd4bf", "sm")
       + K("Продажи", a(f(sales+im.sales)), nu(im.deals ? `${mix(f(sales), f(im.sales), "без даты")}, все источники` : "все источники"), "#22c55e", "sm")
       + K("Сумма продаж", a(ft(sum+im.sum)), nu("все источники"), "#22c55e", "sm"))}
-    ${g(2, K("ROMI", no("источник продаж не подтверждён"), '<span class="neu">поэтому окупаемость рекламы не считаем</span>', "#22c55e", "sm")
-      + (im.deals ? K("Загружены 21.12, дата обращения неизвестна", f(im.deals), `<span class="neu">квал ${f(im.qual)}, продаж ${f(im.sales)}${im.sum ? ` на ${ft(im.sum)}` : ""}. В итоги месяца входят, на дни не разнесены</span>`, "#f2b84b", "sm") : ""))}
-    <details class="airb" style="border-color:var(--border2)"><summary>Как считаем квал и продажи</summary>Квал: сделка хотя бы раз дошла до подбора, замера, КП, счёта, монтажа или продажи. Поставщиков не считаем. Сделки, квал и продажи стоят на дате первого сообщения клиента, а не на дате оплаты. Расход в тенге по курсу ${R} ₸ за $1.</details>
+    ${amo ? airMoney({ leads:deals+im.deals, spend, qual:qual+im.qual, sales:sales+im.sales, sum:sum+im.sum }) : ""}
+    ${im.deals ? g(2, K("Загружены 21.12, дата обращения неизвестна", f(im.deals), `<span class="neu">квал ${f(im.qual)}, продаж ${f(im.sales)}${im.sum ? ` на ${ft(im.sum)}` : ""}. В итоги месяца входят, на дни не разнесены</span>`, "#f2b84b", "sm")) : ""}
+    <div class="card mb"><div class="ct">Переписки по дням</div><div class="ch tall"><canvas id="lC"></canvas></div></div>
+    <div class="card mb"><div class="ct">Расход по дням, ₸</div><div class="ch"><canvas id="sC"></canvas></div></div>
+    <details class="airb" style="border-color:var(--border2)"><summary>Как считаем показатели</summary>Квал: сделка хотя бы раз дошла до подбора, замера, КП, счёта, монтажа или продажи. Поставщиков не считаем. Сделки, квал и продажи стоят на дате первого сообщения клиента, а не на дате оплаты. Расход в тенге по курсу ${R} ₸ за $1.<br>Процент квала: квал делим на все лиды в amoCRM. Цена квала и САС: расход на рекламу делим на число квал лидов и продаж. ДРР: расход делим на сумму продаж. ROMI: сумма продаж минус расход, делим на расход. Считаем от суммы продаж, а не от прибыли.</details>
     <div id="air-all"></div>`;
   const cut = x => (x||[]).map((v,i) => i > end ? null : v);
   drawCharts({ ...d, mLeads:cut(d.mLeads), mSpend:cut(d.mSpend) }, ac);
   airAll(d, { iso, f, usd, n });
+}
+// квал, САС, ДРР, ROMI: одинаково для месяца и за всё время
+function airMoney(x, short) {
+  const f = v => Math.round(v).toLocaleString("ru-RU"), ft = v => f(v)+" ₸", t = v => `<span class="neu">${v}</span>`, pc = (a, b) => { const v = a/b*100; return (v < 10 ? (Math.round(v*10)/10).toLocaleString("ru-RU") : f(v))+"%"; };
+  const no = v => `<span style="font-family:'DM Sans',sans-serif;font-size:16px;letter-spacing:0;color:#b9bfcc;font-weight:500">${v}</span>`, ns = no("продаж нет"), sp = x.spend > 0, z = no("расхода нет");
+  return `${S("Эффективность", "расход Meta и все продажи из amoCRM")}<div class="airg air4">`
+    + K("Процент квала", x.leads ? pc(x.qual, x.leads) : no("лидов нет"), t(`${f(x.qual)} из ${f(x.leads)} лидов`), "#2dd4bf", "sm")
+    + K("Цена квала", !sp ? z : x.qual ? ft(x.spend/x.qual) : no("квала нет"), t("расход на 1 квал лид"), "#2dd4bf", "sm")
+    + K("Из лида в продажу", x.leads ? pc(x.sales, x.leads) : no("лидов нет"), t(x.qual ? `${pc(x.sales, x.qual)} из квала` : ""), "#22c55e", "sm")
+    + K("Средний чек", x.sales ? ft(x.sum/x.sales) : ns, t("сумма на 1 продажу"), "#eab308", "sm")
+    + `</div><div class="airg air3">`
+    + K("САС", !sp ? z : x.sales ? ft(x.spend/x.sales) : ns, t("расход на 1 продажу"), "#22b8cf", "sm")
+    + K("ДРР", x.sum > 0 ? pc(x.spend, x.sum) : ns, t("доля расхода в сумме продаж"), "#a855f7", "sm")
+    + K("ROMI", !sp ? z : x.sum > 0 ? pc(x.sum-x.spend, x.spend) : ns, t("от суммы продаж, не от прибыли"), "#22c55e", "sm")
+    + `</div>` + (short ? "" : `<div class="airb" style="border-color:#f2b84b">САС, ДРР и ROMI посчитаны по всем продажам. Часть клиентов могла прийти не с рекламы, поэтому реальная окупаемость рекламы может быть ниже.</div>`);
 }
 // итоги импорта: сделки, которые amo загрузила разом, без даты обращения
 function airImp(x) { const n = v => +v||0; return { deals:n(x.totalSMeetDone), qual:n(x.totalSMeetSet), sales:n(x.totalSQual), sum:n(x.totalSDeposit) }; }
@@ -1008,7 +1023,7 @@ async function airAll(cur, u) {
   const s = k => out.reduce((a,x) => a+u.n(x[k]), 0); let from = "", to = "";
   out.forEach((x,j) => (x.dates||[]).forEach((_,i) => { if (u.n((x.mSpend||[])[i]) > 0) { const v = u.iso(x, ks[j], i); if (!from || v < from) from = v; if (v > to) to = v; } }));
   if (!from) return; const ru = v => v.split("-").reverse().join("."), l = s("totalMLeads"), sp = s("totalMSpend");
-  el.innerHTML = `${S("За всё время", `реклама с ${ru(from)} по ${ru(to)}`)}<div class="airg air3">${K("Переписки", u.f(l), "", "#22b8cf", "sm")}${K("Расход", u.f(sp)+" ₸", u.usd(sp), "#a855f7", "sm")}${K("Цена переписки", l ? u.f(sp/l)+" ₸" : "нет", l ? u.usd(sp/l) : "", "#eab308", "sm")}${s("totalMQual")+I.deals > 0 ? K("Сделки", u.f(s("totalSLeads")+I.deals), tail(I.deals), "#22b8cf", "sm") + K("Квал лиды", u.f(s("totalMQual")+I.qual), tail(I.qual), "#2dd4bf", "sm") + K("Продажи", u.f(s("totalSSales")+I.sales), `<span class="neu">${u.f(s("totalSCubes")+I.sum)} ₸, все источники</span>`, "#22c55e", "sm") : ""}</div>`;
+  el.innerHTML = `${S("За всё время", `реклама с ${ru(from)} по ${ru(to)}`)}<div class="airg air3">${K("Переписки", u.f(l), "", "#22b8cf", "sm")}${K("Расход", u.f(sp)+" ₸", u.usd(sp), "#a855f7", "sm")}${K("Цена переписки", l ? u.f(sp/l)+" ₸" : "нет", l ? u.usd(sp/l) : "", "#eab308", "sm")}${s("totalMQual")+I.deals > 0 ? K("Сделки", u.f(s("totalSLeads")+I.deals), tail(I.deals), "#22b8cf", "sm") + K("Квал лиды", u.f(s("totalMQual")+I.qual), tail(I.qual), "#2dd4bf", "sm") + K("Продажи", u.f(s("totalSSales")+I.sales), `<span class="neu">${u.f(s("totalSCubes")+I.sum)} ₸, все источники</span>`, "#22c55e", "sm") : ""}</div>${s("totalMQual")+I.deals > 0 ? airMoney({ leads:s("totalSLeads")+I.deals, spend:sp, qual:s("totalMQual")+I.qual, sales:s("totalSSales")+I.sales, sum:s("totalSCubes")+I.sum }, true) : ""}`;
 }
 
 // ── marketing_only ─────────────────────────────────────────
